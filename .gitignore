@@ -1,0 +1,10 @@
+data/
+artifacts/
+reports/history_*.csv
+__pycache__/
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+build/

@@ -1,0 +1,6 @@
+data
+reports
+artifacts/runs
+.venv
+.git
+**/__pycache__

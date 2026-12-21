@@ -1,0 +1,37 @@
+{
+  "runs": {
+    "convnext_tiny_finetune": {
+      "accuracy": 0.9183168316831684,
+      "macro_f1": 0.8908113517465633,
+      "balanced_accuracy": 0.8914407705056389,
+      "top3_accuracy": 0.9795792079207921,
+      "valid_macro_f1": 0.9090366486198501,
+      "best_epoch": 9
+    },
+    "resnet18_finetune": {
+      "accuracy": 0.9102722772277227,
+      "macro_f1": 0.8846796430308,
+      "balanced_accuracy": 0.8848279000262131,
+      "top3_accuracy": 0.9795792079207921,
+      "valid_macro_f1": 0.8861007391608997,
+      "best_epoch": 12
+    },
+    "resnet18_probe": {
+      "accuracy": 0.7586633663366337,
+      "macro_f1": 0.6962436878618395,
+      "balanced_accuracy": 0.6958844759289603,
+      "top3_accuracy": 0.9368811881188119,
+      "valid_macro_f1": 0.6842442702127349,
+      "best_epoch": 6
+    }
+  },
+  "baseline": {
+    "accuracy": 0.31126237623762376,
+    "macro_f1": 0.04747522416234073,
+    "balanced_accuracy": 0.1,
+    "top3_accuracy": 0.5414603960396039
+  },
+  "n_test": 1616,
+  "split": "group",
+  "served": "convnext_tiny_finetune"
+}
