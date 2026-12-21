@@ -69,18 +69,16 @@ flowchart LR
 4. **Training.** Two stages: first only the new head is trained with the backbone frozen, then all layers with a lower learning rate and a cosine schedule. The loss uses label smoothing and class weights (square root of inverse frequency) so small themes count. Early stopping watches validation macro F1.
 5. **Model choice.** Several runs are compared (frozen ResNet18, fine-tuned ResNet18, fine-tuned ConvNeXt-Tiny). The app serves the run with the best validation macro F1. The test split is only used for the final report.
 
-## What changed from the first version
+## Design choices
 
-The first version was a notebook that trained only the last layer of a ResNet18 for 5 epochs. It reached 0.747 accuracy and 0.656 macro F1 on a random split, with recall of 0.07 on Holiday & Event. This repo gets 0.918 accuracy and 0.891 macro F1 on a stricter grouped split, and Holiday & Event recall goes up to 0.59.
-
-| First version | This repo |
+| Problem | What the repo does |
 |---|---|
-| No ImageNet normalization for a pretrained network | Normalize with ImageNet mean and std |
-| Photos stretched to 224 × 224 | Padded to a square, then resized |
-| Random split, so variants of one figure land in train and test | Grouped split by base figure number, checked for leaks |
-| Only the last layer trained | Head warm-up, then full fine-tune with early stopping |
-| Plain cross-entropy, small themes ignored | Class weights and label smoothing, macro F1 as the main metric |
-| One model, numbers only in the notebook | Several runs compared, served model chosen on validation, report and figures saved |
+| Pretrained networks expect inputs scaled like ImageNet | Normalize with ImageNet mean and std, in training and in the app |
+| Minifig photos are tall and thin | Pad to a square with white, then resize, so figures are not stretched |
+| Variants of one figure look almost the same | Grouped split by base figure number, checked for leaks |
+| A frozen backbone does not know LEGO themes | Train the head first, then fine-tune all layers with early stopping |
+| Some themes have few photos | Class weights and label smoothing, macro F1 as the main metric |
+| Picking a model on the test set inflates the score | Several runs compared on validation, test used only for the final report |
 
 ## Quick start
 
@@ -128,7 +126,7 @@ tests/           unit tests and an end-to-end run on synthetic images
 
 ## Data
 
-The metadata lists 17,362 minifigures in 122 themes with name, year, catalogue number and image path. The photos are catalogue images from BrickLink and Brickset. Neither is stored in this repo. Put `minifigs.json` in `data/raw/` or pass `--metadata-url`. The images come from a zip (`--images-zip`) or from the image URLs in the metadata (`--download-images`).
+The metadata lists 17,362 minifigures in 122 themes with name, year, catalogue number and image path. The photos are catalogue images from [BrickLink](https://www.bricklink.com) and [Brickset](https://brickset.com). Neither is stored in this repo. Put `minifigs.json` in `data/raw/` or pass `--metadata-url`. The images come from a zip (`--images-zip`) or from the image URLs in the metadata (`--download-images`).
 
 ## Limitations
 
