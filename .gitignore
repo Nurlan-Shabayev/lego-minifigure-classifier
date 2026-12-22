@@ -8,3 +8,5 @@ __pycache__/
 .ruff_cache/
 .ipynb_checkpoints/
 build/
+web/model.onnx
+web/config.json

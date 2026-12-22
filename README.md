@@ -7,7 +7,7 @@
 
 Give it a catalogue photo of a LEGO minifigure and it tells you which theme the figure comes from: Star Wars, NINJAGO, Harry Potter, Town and so on. It covers the 10 most common themes, about 11,300 photos.
 
-The pipeline goes from raw metadata to a served model: download, grouped split, transfer learning with PyTorch, evaluation on a held-out test set, and a Gradio app in Docker.
+The pipeline goes from raw metadata to a served model: download, grouped split, transfer learning with PyTorch, evaluation on a held-out test set, an ONNX export that runs in the browser, and a Gradio app in Docker.
 
 ![App screenshot](docs/app.png)
 
@@ -83,7 +83,7 @@ flowchart LR
 ## Quick start
 
 ```bash
-pip install -e ".[app,dev]"
+pip install -e ".[app,export,dev]"
 
 python -m minifig.data --metadata-url URL --images-zip path/to/images.zip
 python -m minifig.train --arch resnet18 --mode probe --epochs 6
@@ -92,12 +92,19 @@ python -m minifig.train --arch convnext_tiny --mode finetune --batch-size 16
 python -m minifig.evaluate                                 # writes reports/ and artifacts/model.pt
 
 python -m minifig.predict some_figure.jpg
+python -m minifig.export                                   # ONNX model for the browser demo
 python app/app.py                                          # http://127.0.0.1:7860
 ```
 
 A GPU helps a lot. On a laptop RTX 3050 (4 GB) one epoch takes about 30 seconds for ResNet18 and 70 seconds for ConvNeXt-Tiny (use `--batch-size 16`). On a CPU it is much slower. `notebooks/train_colab.ipynb` runs the same steps on a free Colab GPU.
 
 No data? `python -m minifig.synthetic && python -m minifig.data` makes fake images with the real schema, so every step can be tried in a minute.
+
+### In-browser demo
+
+`python -m minifig.export` converts the served model to ONNX and also makes an int8 version with quantized weights (ConvNeXt-Tiny: about 112 MB down to about 28 MB). Both are checked against PyTorch on test images, and the int8 model is used if it gives the same top prediction on at least 99% of them.
+
+`web/index.html` runs that model with [ONNX Runtime Web](https://onnxruntime.ai/docs/tutorials/web/) in the visitor's browser. The preprocessing (pad to a white square, resize, normalize) is the same as in training, so photos never leave the device and no server is needed. Try it locally with `cd web && python -m http.server 8000`, then open http://127.0.0.1:8000.
 
 ### Docker
 
@@ -119,8 +126,10 @@ src/minifig/
   train.py       two-stage training, early stopping, checkpoints
   evaluate.py    test metrics, baseline, figures, served model
   predict.py     Predictor class and CLI
+  export.py      ONNX export, int8 quantization, parity check
   synthetic.py   fake data for tests
 app/app.py       Gradio demo
+web/index.html   in-browser demo with ONNX Runtime Web
 tests/           unit tests and an end-to-end run on synthetic images
 ```
 

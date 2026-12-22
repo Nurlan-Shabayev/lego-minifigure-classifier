@@ -1,7 +1,7 @@
-.PHONY: install data train evaluate app test lint synthetic docker
+.PHONY: install data train evaluate export web app test lint synthetic docker
 
 install:
-	pip install -e ".[app,dev]"
+	pip install -e ".[app,export,dev]"
 
 data:
 	python -m minifig.data --metadata-url $(URL) --images-zip $(ZIP)
@@ -9,10 +9,16 @@ data:
 train:
 	python -m minifig.train --arch resnet18 --mode probe --epochs 6
 	python -m minifig.train --arch resnet18 --mode finetune
-	python -m minifig.train --arch convnext_tiny --mode finetune
+	python -m minifig.train --arch convnext_tiny --mode finetune --batch-size 16
 
 evaluate:
 	python -m minifig.evaluate
+
+export:
+	python -m minifig.export
+
+web:
+	cd web && python -m http.server 8000
 
 app:
 	python app/app.py
