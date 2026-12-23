@@ -46,6 +46,14 @@
   .note p { margin: 6px 0; }
   a { color: var(--bar); }
   .error { color: #c0392b; }
+  #examples { margin-top: 14px; }
+  #examples p { margin: 0 0 8px; font-size: 14px; color: var(--muted); }
+  .thumbs { display: flex; flex-wrap: wrap; gap: 8px; }
+  .thumbs button { border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 3px;
+                   cursor: pointer; width: 64px; height: 64px; }
+  .thumbs button:hover, .thumbs button:focus-visible { border-color: var(--accent); outline: none; }
+  .thumbs img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  #examples .credit { font-size: 12px; margin-top: 8px; }
 </style>
 </head>
 <body>
@@ -64,6 +72,11 @@
         </div>
       </label>
       <input id="file" type="file" accept="image/*" hidden>
+      <div id="examples" hidden>
+        <p>Or try an example:</p>
+        <div class="thumbs" id="thumbs"></div>
+        <p class="credit" id="credit"></p>
+      </div>
     </div>
 
     <div class="card">
@@ -187,7 +200,27 @@ window.addEventListener("paste", (e) => {
   if (item) showFile(item.getAsFile());
 });
 
+// Optional example photos, listed in examples/examples.json:
+// {"credit": "Photos: ...", "images": [{"file": "knight.jpg", "caption": "Castle knight"}]}
+async function loadExamples() {
+  try {
+    const res = await fetch("examples/examples.json");
+    if (!res.ok) return;
+    const list = await res.json();
+    $("thumbs").innerHTML = list.images.map((ex, i) =>
+      `<button type="button" data-i="${i}" title="${ex.caption || ""}"><img src="examples/${ex.file}" alt="${ex.caption || "Example"}"></button>`
+    ).join("");
+    $("thumbs").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+      $("status").textContent = "Classifying…";
+      window.classifyUrl("examples/" + list.images[+b.dataset.i].file);
+    }));
+    $("credit").textContent = list.credit || "";
+    $("examples").hidden = false;
+  } catch (err) { /* no examples, nothing to show */ }
+}
+
 window.ready = init();
+loadExamples();
 </script>
 </body>
 </html>
