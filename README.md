@@ -4,8 +4,11 @@
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![PyTorch](https://img.shields.io/badge/PyTorch-transfer%20learning-ee4c2c)
 ![License](https://img.shields.io/badge/license-MIT-green)
+[![Live demo](https://img.shields.io/badge/demo-Hugging%20Face-yellow)](https://huggingface.co/spaces/NurlanShabayev/lego-minifigure-classifier)
 
 Give it a catalogue photo of a LEGO minifigure and it tells you which theme the figure comes from: Star Wars, NINJAGO, Harry Potter, Town and so on. It covers the 10 most common themes, about 11,300 photos.
+
+**Try it:** [live demo on Hugging Face](https://huggingface.co/spaces/NurlanShabayev/lego-minifigure-classifier). The model runs in your browser, so photos are never uploaded.
 
 The pipeline goes from raw metadata to a served model: download, grouped split, transfer learning with PyTorch, evaluation on a held-out test set, an ONNX export that runs in the browser, and a Gradio app in Docker.
 
@@ -142,6 +145,7 @@ The metadata lists 17,362 minifigures in 122 themes with name, year, catalogue n
 - Some themes are about how a figure was sold, not how it looks. Collectible Minifigures and Holiday & Event contain figures that look like Town or Castle figures, so the model has little to go on there.
 - Trained on clean catalogue photos with a plain background. Phone photos of real figures will be harder.
 - Only the 10 largest themes. Any other figure is forced into one of them.
+- Figures from other themes are still forced into one of the 10. Gandalf from Lord of the Rings comes out as Star Wars with 89% confidence, because the scores always add up to 100% across the known themes.
 
 ## License
 
