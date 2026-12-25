@@ -1,0 +1,50 @@
+{
+  "model": "openai/clip-vit-base-patch32",
+  "prompt": "a photo of a LEGO {} minifigure",
+  "named_themes": {
+    "n": 1615,
+    "accuracy": 0.48978328173374613,
+    "macro_f1": 0.4465448195274573,
+    "top3_accuracy": 0.8117647058823529
+  },
+  "held_out_themes": {
+    "n": 524,
+    "candidates": 118,
+    "top1_accuracy": 0.09732824427480916,
+    "top5_accuracy": 0.2652671755725191,
+    "per_theme": {
+      "Adventurers": {
+        "n": 51,
+        "top1": 0.0
+      },
+      "Agents": {
+        "n": 32,
+        "top1": 0.0
+      },
+      "Avatar": {
+        "n": 27,
+        "top1": 0.37037037037037035
+      },
+      "FreeStyle": {
+        "n": 15,
+        "top1": 0.06666666666666667
+      },
+      "Ghostbusters": {
+        "n": 16,
+        "top1": 0.25
+      },
+      "Monster Fighters": {
+        "n": 22,
+        "top1": 0.0
+      },
+      "Space": {
+        "n": 209,
+        "top1": 0.15311004784688995
+      },
+      "The Hobbit and The Lord of the Rings": {
+        "n": 152,
+        "top1": 0.02631578947368421
+      }
+    }
+  }
+}
