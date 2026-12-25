@@ -9,4 +9,3 @@ __pycache__/
 .ipynb_checkpoints/
 build/
 web/model.onnx
-web/config.json

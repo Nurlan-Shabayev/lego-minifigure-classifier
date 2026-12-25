@@ -1,0 +1,30 @@
+name: Deploy demo
+
+# Pushes the web/ folder to the Hugging Face Space whenever it changes.
+# Needs a repository secret HF_TOKEN (a Hugging Face token with write access).
+
+on:
+  push:
+    branches: [main]
+    paths: ["web/**", "scripts/deploy_space.py"]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install huggingface_hub
+      - name: Deploy
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          if [ -z "$HF_TOKEN" ]; then
+            echo "No HF_TOKEN secret, skipping the deploy."
+            exit 0
+          fi
+          python scripts/deploy_space.py
