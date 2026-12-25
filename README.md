@@ -16,7 +16,66 @@ The pipeline goes from raw metadata to a served model: grouped split, transfer l
 
 ## Results
 
-<!-- RESULTS: filled in from reports/metrics.md, reports/stats.md and reports/clip.md after the training run -->
+Test split: 2,044 photos never used for training or model choice, 1,615 from the 10 named themes and 429 from Other theme. Variants of one figure never cross splits. Intervals are 95% bootstraps that resample whole figure groups.
+
+| Model | Test accuracy | Test macro F1 | Named-theme accuracy | Top-3 accuracy |
+|---|---|---|---|---|
+| **ConvNeXt-Tiny, fine-tuned (served)** | **0.855** (0.840 to 0.870) | **0.836** (0.817 to 0.853) | **0.885** (0.870 to 0.900) | **0.950** |
+| ConvNeXt-Tiny, mean of 3 seeds | 0.849 ± 0.009 | 0.832 ± 0.009 | | |
+| ResNet18, fine-tuned | 0.838 (0.821 to 0.853) | 0.817 (0.798 to 0.836) | 0.867 | 0.959 |
+| ResNet18, frozen backbone | 0.648 | 0.606 | 0.740 | 0.900 |
+| Baseline: always the most common class | 0.246 | 0.036 | 0.311 | 0.560 |
+| Zero-shot CLIP ViT-B/32, named themes only | | 0.447 | 0.490 | 0.812 |
+
+- Fine-tuning all layers is the big step: macro F1 goes from 0.61 to 0.84. Zero-shot CLIP gets only 0.49 on the named themes, so a general image-text model does not know LEGO themes well.
+- ConvNeXt-Tiny beats ResNet18 by about 1.5 points, and an exact McNemar test on the same photos gives p = 0.017. But two ConvNeXt seeds differ almost as much (p = 0.021), and the SD over seeds is 0.009. So the gap between the two networks is about the size of seed noise.
+- The served model is the best of three seeds on validation, so its test score is a little optimistic. The mean over seeds, 0.849, is the fairer number.
+- Adding the Other theme class costs about 3 points on named themes (0.885 here, 0.918 for the earlier 10-class model). Most of the loss is named figures that now go to Other theme, mainly Collectible Minifigures (19%) and Holiday & Event (13%).
+
+| Theme | F1 | Test photos |
+|---|---|---|
+| DUPLO | 0.98 | 141 |
+| Friends | 0.96 | 127 |
+| Star Wars | 0.92 | 213 |
+| Town | 0.89 | 503 |
+| Castle | 0.89 | 78 |
+| Super Heroes | 0.87 | 159 |
+| NINJAGO | 0.86 | 134 |
+| Harry Potter | 0.85 | 91 |
+| Other theme | 0.77 | 429 |
+| Collectible Minifigures | 0.69 | 115 |
+| Holiday & Event | 0.52 | 54 |
+
+The weak themes are the ones defined by how a figure was sold, not by how it looks. 39% of Holiday & Event figures are predicted as Town, and most of them are ordinary townspeople that came in a seasonal set. Many confident mistakes are hard to call wrong: Batman from a movie theme filed under Other theme comes out as Super Heroes, and a green ninja from the NINJAGO movie comes out as NINJAGO.
+
+<p align="center">
+  <img src="reports/figures/confusion_matrix.png" width="49%">
+  <img src="reports/figures/mistakes.png" width="49%">
+</p>
+
+### Figures from themes the model has never seen
+
+524 photos from 8 themes were kept out of training completely: Space, The Hobbit and The Lord of the Rings, Adventurers, Agents, Avatar, Monster Fighters, Ghostbusters and FreeStyle.
+
+- 38.7% of them are called Other theme, and 43.1% are caught as Other theme or Not sure.
+- The "Not sure" threshold (0.31) is set on validation photos. On test it keeps 93.8% of named-theme photos, and 93.8% of the kept ones are right.
+- The calibrated confidence separates unseen themes from named ones with AUROC 0.867. A large group of unseen figures still gets over 90% for a named theme. These look a lot like it: FreeStyle figures come out as Town, and Saruman from The Lord of the Rings as Star Wars.
+- Zero-shot CLIP cannot name these themes either. Choosing among all 118 themes it is right for 9.7% of them, and for 3% of the Lord of the Rings figures.
+
+<p align="center">
+  <img src="reports/figures/unknown_themes.png" width="55%">
+  <img src="reports/figures/calibration.png" width="40%">
+</p>
+
+### Calibration
+
+The fitted temperature is 0.83, so the raw model was a little underconfident, probably because of label smoothing. Scaling brings the expected calibration error on test from 0.068 to 0.025, so a "90% confident" answer is right about 90% of the time.
+
+### What the model looks at
+
+Grad-CAM mostly lights up the face and the torso print. On some photos it also lights up the small logo in the bottom-left corner, which suggests the model partly learned which website a photo came from.
+
+![Grad-CAM](reports/figures/gradcam.png)
 
 Full numbers: [`reports/metrics.md`](reports/metrics.md), [`reports/stats.md`](reports/stats.md), [`reports/clip.md`](reports/clip.md).
 
@@ -138,7 +197,8 @@ The metadata lists 17,362 minifigures in 122 themes with name, year, catalogue n
 
 - Some themes are about how a figure was sold, not how it looks. Collectible Minifigures and Holiday & Event contain figures that look like Town or Castle figures, so the model has little to go on there.
 - Trained on clean catalogue photos with a plain background. Phone photos of real figures will be harder.
-- The Other theme class and the Not sure threshold catch many figures from unknown themes, but not all. A figure that looks a lot like a named theme can still be named with confidence.
+- The Other theme class and the Not sure threshold catch 43% of figures from unseen themes. A figure that looks a lot like a named theme can still be named with confidence.
+- Some photos carry a site logo in the corner, and Grad-CAM shows the model sometimes uses it. Cropping or masking that corner would remove the shortcut.
 - The threshold trades off: a higher one catches more unknown figures but also says "Not sure" more often for named ones.
 
 ## License
