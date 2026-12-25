@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LEGO minifigure classifier</title>
+<link rel="icon" href="data:,">
 <meta name="description" content="Predict a LEGO minifigure's theme from a photo. The model runs in your browser.">
 <style>
   :root {
@@ -15,6 +16,7 @@
             --accent: #f2b705; --accent-ink: #1d1600; --bar: #6fa3dc; --bar-bg: #2a2f36; }
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
          background: var(--bg); color: var(--ink); }
   main { max-width: 880px; margin: 0 auto; padding: 32px 20px 48px; }
@@ -54,6 +56,13 @@
   .thumbs button:hover, .thumbs button:focus-visible { border-color: var(--accent); outline: none; }
   .thumbs img { width: 100%; height: 100%; object-fit: contain; display: block; }
   #examples .credit { font-size: 12px; margin-top: 8px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .btn.secondary { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+  .seen { display: flex; align-items: center; gap: 12px; margin-top: 14px; font-size: 13px; color: var(--muted); }
+  .seen canvas { width: 72px; height: 72px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  .top.unsure { color: var(--muted); }
+  .row.other span:first-child { font-style: italic; }
+  .row.other .fill { background: var(--muted); }
 </style>
 </head>
 <body>
@@ -72,6 +81,15 @@
         </div>
       </label>
       <input id="file" type="file" accept="image/*" hidden>
+      <input id="camera" type="file" accept="image/*" capture="environment" hidden>
+      <div class="actions" id="camera-row" hidden>
+        <label class="btn secondary" for="camera">Take a photo</label>
+      </div>
+      <div class="seen" id="seen" hidden>
+        <canvas id="seen-canvas" width="72" height="72"></canvas>
+        <span>What the model sees: your photo padded to a white square and shrunk to
+              <span id="seen-size"></span> pixels.</span>
+      </div>
       <div id="examples" hidden>
         <p>Or try an example:</p>
         <div class="thumbs" id="thumbs"></div>
@@ -90,8 +108,9 @@
 
   <div class="note">
     <p id="about"></p>
-    <p>Works best on catalogue-style photos: one figure, plain background. The model only knows the
-       themes listed, so a figure from any other theme is matched to the closest one.</p>
+    <p>Works best on catalogue-style photos: one figure, plain background.</p>
+    <p id="open-set-note">The model only knows the themes listed. A figure from another theme is
+       matched to the closest one.</p>
     <p>Code, training and evaluation:
        <a href="https://github.com/Nurlan-Shabayev/lego-minifigure-classifier">github.com/Nurlan-Shabayev/lego-minifigure-classifier</a></p>
   </div>
@@ -102,12 +121,22 @@
 const $ = (id) => document.getElementById(id);
 let session = null;
 let cfg = null;
+let other = null;      // index of the "Other theme" class, if the model has one
+let named = 0;         // number of themes the model can name
 const ARCH_NAMES = { convnext_tiny: "ConvNeXt-Tiny", resnet18: "ResNet18", resnet50: "ResNet50",
                      efficientnet_b0: "EfficientNet-B0" };
 
 async function init() {
   try {
     cfg = await (await fetch("config.json")).json();
+    other = Number.isInteger(cfg.other_label) ? cfg.other_label : null;
+    named = cfg.labels.length - (other === null ? 0 : 1);
+    if (other !== null || cfg.threshold) {
+      $("open-set-note").textContent =
+        `The model names ${named} themes. It also learned what figures from other themes tend to look like, ` +
+        `and says so when a photo looks like none of the ${named}, or says "Not sure" when it is torn. ` +
+        "It still gets fooled sometimes.";
+    }
     const m = cfg.test_metrics || {};
     $("about").textContent =
       `Model: fine-tuned ${ARCH_NAMES[cfg.arch] || cfg.arch} (${cfg.precision}, ${cfg.model_mb} MB)` +
@@ -124,7 +153,7 @@ async function init() {
 function renderBars(probs) {
   const order = probs ? [...probs.keys()].sort((a, b) => probs[b] - probs[a]) : cfg.labels.map((_, i) => i);
   $("bars").innerHTML = order.map((i, rank) => `
-    <div class="row${probs && rank === 0 ? " first" : ""}">
+    <div class="row${probs && rank === 0 ? " first" : ""}${i === other ? " other" : ""}">
       <span>${cfg.labels[i]}</span>
       <div class="track"><div class="fill" style="width:${probs ? (probs[i] * 100).toFixed(1) : 0}%"></div></div>
       <span class="pct">${probs ? (probs[i] * 100).toFixed(probs[i] < 0.1 ? 1 : 0) + "%" : ""}</span>
@@ -146,6 +175,11 @@ function toTensor(img) {
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(square, 0, 0, size, size);
+  const seen = $("seen-canvas").getContext("2d");
+  seen.imageSmoothingQuality = "high";
+  seen.drawImage(out, 0, 0, 72, 72);
+  $("seen-size").textContent = `${size} × ${size}`;
+  $("seen").hidden = false;
   const px = ctx.getImageData(0, 0, size, size).data;
   const n = size * size, data = new Float32Array(3 * n);
   for (let i = 0; i < n; i++) {
@@ -154,9 +188,26 @@ function toTensor(img) {
   return new ort.Tensor("float32", data, [1, 3, size, size]);
 }
 
-function softmax(logits) {
-  const max = Math.max(...logits), exps = logits.map((v) => Math.exp(v - max)), sum = exps.reduce((a, b) => a + b);
+// Divide by the temperature fitted on validation photos, so the percentages mean what they say.
+function softmax(logits, temperature = 1) {
+  const scaled = logits.map((v) => v / temperature);
+  const max = Math.max(...scaled), exps = scaled.map((v) => Math.exp(v - max)), sum = exps.reduce((a, b) => a + b);
   return exps.map((v) => v / sum);
+}
+
+// A theme, "Not one of my themes", or "Not sure", in that order of checks.
+function decide(probs) {
+  const best = probs.indexOf(Math.max(...probs));
+  if (best === other) {
+    return { kind: "other", title: `Not one of my ${named} themes`,
+             sub: `Looks like a figure from another theme (${(probs[best] * 100).toFixed(0)}%).` };
+  }
+  const bestNamed = Math.max(...probs.filter((_, i) => i !== other));
+  if (cfg.threshold && bestNamed < cfg.threshold) {
+    return { kind: "unsure", title: "Not sure",
+             sub: `Closest: ${cfg.labels[best]} (${(probs[best] * 100).toFixed(0)}%). It may be a theme I don't know.` };
+  }
+  return { kind: "theme", title: cfg.labels[best], sub: `${(probs[best] * 100).toFixed(0)}% confident` };
 }
 
 async function classify(img) {
@@ -164,13 +215,15 @@ async function classify(img) {
   if (!session) return null;
   const t0 = performance.now();
   const out = await session.run({ image: toTensor(img) });
-  const probs = softmax(Array.from(out.logits.data));
-  const best = probs.indexOf(Math.max(...probs));
-  $("top").textContent = cfg.labels[best];
-  $("sub").textContent = `${(probs[best] * 100).toFixed(0)}% confident`;
+  const probs = softmax(Array.from(out.logits.data), cfg.temperature || 1);
+  const answer = decide(probs);
+  $("top").textContent = answer.title;
+  $("top").classList.toggle("unsure", answer.kind !== "theme");
+  $("sub").textContent = answer.sub;
   renderBars(probs);
   $("status").textContent = `Done in ${Math.round(performance.now() - t0)} ms, on your device.`;
-  return { label: cfg.labels[best], probs };
+  const best = probs.indexOf(Math.max(...probs));
+  return { label: cfg.labels[best], answer: answer.title, kind: answer.kind, probs };
 }
 
 function showFile(file) {
@@ -191,6 +244,9 @@ window.classifyUrl = (url) => new Promise((resolve) => {
 });
 
 $("file").addEventListener("change", (e) => showFile(e.target.files[0]));
+$("camera").addEventListener("change", (e) => showFile(e.target.files[0]));
+// The camera button only makes sense on phones and tablets.
+if (navigator.maxTouchPoints > 0) $("camera-row").hidden = false;
 const drop = $("drop");
 ["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
 ["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("over"); }));

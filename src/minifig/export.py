@@ -130,6 +130,11 @@ def export(model_path: Path | None = None, n_check: int = 300, force_fp32: bool 
         "precision": chosen,
         "model_mb": report[chosen]["mb"],
         "test_metrics": metrics,
+        # Calibration from python -m minifig.stats: logits are divided by the temperature,
+        # and a top named-theme probability below the threshold is shown as "Not sure".
+        "temperature": round(predictor.temperature, 4),
+        "threshold": None if predictor.threshold is None else round(predictor.threshold, 4),
+        "other_label": predictor.labels.index("Other theme") if "Other theme" in predictor.labels else None,
     }
     (web_dir / "config.json").write_text(json.dumps(web_config, indent=2), encoding="utf-8")
     print(f"serving the {chosen} model: {web_dir / 'model.onnx'}")

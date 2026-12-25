@@ -20,8 +20,9 @@ predictor = Predictor.load(MODEL_PATH)
 
 def classify(image):
     if image is None:
-        return {}
-    return dict(predictor.predict(image, top=len(predictor.labels)))
+        return {}, ""
+    probs = dict(predictor.predict(image, top=len(predictor.labels)))
+    return probs, predictor.verdict(probs)
 
 
 def _examples(n: int = 6) -> list[str]:
@@ -36,7 +37,7 @@ def _examples(n: int = 6) -> list[str]:
 demo = gr.Interface(
     fn=classify,
     inputs=gr.Image(type="pil", label="Minifig photo"),
-    outputs=gr.Label(num_top_classes=3, label="Predicted theme"),
+    outputs=[gr.Label(num_top_classes=3, label="Probabilities"), gr.Textbox(label="Answer")],
     examples=_examples() or None,
     title="LEGO minifigure classifier",
     description=(
