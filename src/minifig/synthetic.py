@@ -26,6 +26,11 @@ THEMES = [
     "Holiday & Event",
     "Space",
     "Pirates",
+    "The Lord of the Rings",
+    "Minecraft",
+    "Disney",
+    "Speed Champions",
+    "Ideas",
 ]
 COLORS = [
     (200, 40, 40),
@@ -40,6 +45,11 @@ COLORS = [
     (250, 130, 20),
     (20, 20, 20),
     (90, 200, 120),
+    (200, 160, 220),
+    (60, 120, 40),
+    (230, 60, 120),
+    (100, 100, 200),
+    (180, 180, 60),
 ]
 
 

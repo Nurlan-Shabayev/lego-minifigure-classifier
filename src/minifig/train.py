@@ -47,7 +47,10 @@ class TrainConfig:
     name: str = ""
 
     def run_name(self) -> str:
-        return self.name or f"{self.arch}_{self.mode}"
+        if self.name:
+            return self.name
+        suffix = "" if self.seed == config.RANDOM_STATE else f"_seed{self.seed}"
+        return f"{self.arch}_{self.mode}{suffix}"
 
 
 def seed_everything(seed: int) -> None:
@@ -65,7 +68,9 @@ def pick_device() -> torch.device:
 
 
 def load_splits() -> tuple[pd.DataFrame, list[str]]:
+    """The labelled rows and their class names. Held-out themes (label -1) are left out."""
     table = pd.read_csv(config.SPLITS_FILE)
+    table = table[table["label"] >= 0]
     labels = table.drop_duplicates("label").sort_values("label")["category"].tolist()
     return table, labels
 
