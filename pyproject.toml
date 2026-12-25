@@ -23,6 +23,7 @@ dependencies = [
 [project.optional-dependencies]
 app = ["gradio>=5"]
 export = ["onnx", "onnxruntime", "onnxscript"]
+clip = ["transformers>=4.40"]
 dev = ["pytest", "ruff"]
 
 [tool.setuptools.packages.find]
