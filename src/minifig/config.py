@@ -21,7 +21,7 @@ IMAGENET_STD = (0.229, 0.224, 0.225)
 
 def set_root(root: str | Path) -> None:
     global ROOT, DATA_DIR, RAW_DIR, IMAGE_DIR, METADATA_FILE, PROCESSED_DIR, SPLITS_FILE
-    global ARTIFACT_DIR, RUN_DIR, MODEL_FILE, REPORT_DIR, FIGURE_DIR, METRICS_FILE
+    global ARTIFACT_DIR, RUN_DIR, MODEL_FILE, REPORT_DIR, FIGURE_DIR, METRICS_FILE, PREDICTION_DIR, CALIBRATION_FILE
     ROOT = Path(root)
     DATA_DIR = ROOT / "data"
     RAW_DIR = DATA_DIR / "raw"
@@ -32,6 +32,8 @@ def set_root(root: str | Path) -> None:
     ARTIFACT_DIR = ROOT / "artifacts"
     RUN_DIR = ARTIFACT_DIR / "runs"
     MODEL_FILE = ARTIFACT_DIR / "model.pt"
+    PREDICTION_DIR = ARTIFACT_DIR / "predictions"
+    CALIBRATION_FILE = ARTIFACT_DIR / "calibration.json"
     REPORT_DIR = ROOT / "reports"
     FIGURE_DIR = REPORT_DIR / "figures"
     METRICS_FILE = REPORT_DIR / "metrics.json"

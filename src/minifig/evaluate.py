@@ -4,7 +4,9 @@
     python -m minifig.evaluate --run resnet18_finetune
 
 The served model (artifacts/model.pt) is the run with the best validation
-macro F1, so the test split never decides which model wins.
+macro F1, so the test split never decides which model wins. Each run's logits
+on the validation, test and held-out photos are saved to artifacts/predictions
+for minifig.stats. Runs trained on another set of classes are skipped.
 """
 
 from __future__ import annotations
@@ -37,30 +39,50 @@ plt.rcParams.update({"font.size": 8, "axes.titlesize": 9, "axes.labelsize": 8})
 
 
 @torch.no_grad()
-def predict_split(predictor: Predictor, table: pd.DataFrame, batch_size: int = 64) -> np.ndarray:
+def predict_logits(predictor: Predictor, table: pd.DataFrame, batch_size: int = 64) -> np.ndarray:
+    if len(table) == 0:
+        return np.zeros((0, len(predictor.labels)), dtype=np.float32)
     loader = DataLoader(MinifigDataset(table, predictor.transform), batch_size=batch_size)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = predictor.model.to(device).eval()
-    out = [model(x.to(device)).softmax(1).cpu() for x, _ in loader]
+    out = [model(x.to(device)).float().cpu() for x, _ in loader]
     predictor.model.to("cpu")
     return torch.cat(out).numpy()
 
 
-def score(y: np.ndarray, probs: np.ndarray) -> dict:
+def softmax(logits: np.ndarray, temperature: float = 1.0) -> np.ndarray:
+    z = logits / temperature
+    z = z - z.max(axis=1, keepdims=True)
+    e = np.exp(z)
+    return e / e.sum(axis=1, keepdims=True)
+
+
+def class_names(table: pd.DataFrame) -> list[str]:
+    known = table[table["label"] >= 0]
+    return known.drop_duplicates("label").sort_values("label")["category"].tolist()
+
+
+def score(y: np.ndarray, probs: np.ndarray, other: int | None = None) -> dict:
+    """Test metrics. With an Other class, also accuracy on the named themes alone."""
     pred = probs.argmax(1)
     top3 = np.argsort(-probs, axis=1)[:, :3]
-    return {
+    out = {
         "accuracy": accuracy_score(y, pred),
         "macro_f1": f1_score(y, pred, average="macro"),
         "balanced_accuracy": balanced_accuracy_score(y, pred),
         "top3_accuracy": float(np.mean([t in row for t, row in zip(y, top3)])),
     }
+    if other is not None:
+        named = y != other
+        out["named_theme_accuracy"] = float(np.mean(pred[named] == y[named]))
+        out["other_recall"] = float(np.mean(pred[~named] == other)) if (~named).any() else float("nan")
+    return out
 
 
-def baseline(train: pd.DataFrame, y: np.ndarray, n_classes: int) -> dict:
-    """Predict by training frequency: the most common theme first, then the next ones."""
+def baseline(train: pd.DataFrame, y: np.ndarray, n_classes: int, other: int | None = None) -> dict:
+    """Predict by training frequency: the most common class first, then the next ones."""
     freq = np.bincount(train["label"], minlength=n_classes) / len(train)
-    return score(y, np.tile(freq, (len(y), 1)))
+    return score(y, np.tile(freq, (len(y), 1)), other)
 
 
 def plot_confusion(y, pred, labels, path) -> None:
@@ -137,7 +159,7 @@ def plot_errors(table, probs, labels, path, n: int = 12) -> None:
     ds = MinifigDataset(table.iloc[wrong], eval_transform(160))
     cols = 6
     rows = int(np.ceil(len(wrong) / cols))
-    fig, axes = plt.subplots(rows, cols, figsize=(cols * 1.3, rows * 1.9), layout="constrained")
+    fig, axes = plt.subplots(rows, cols, figsize=(cols * 1.55, rows * 1.95), layout="constrained")
     for ax in np.atleast_1d(axes).flat:
         ax.axis("off")
     for k, (ax, i) in enumerate(zip(np.atleast_1d(axes).flat, wrong)):
@@ -150,24 +172,37 @@ def plot_errors(table, probs, labels, path, n: int = 12) -> None:
 
 
 def write_markdown(results: dict, report: pd.DataFrame, served: str) -> None:
+    has_other = "named_theme_accuracy" in results["baseline"]
+    extra_head = " Named-theme accuracy | Other recall |" if has_other else ""
     lines = [
-        f"Test split: {results['n_test']} images, {results['split']} split.",
+        f"Test split: {results['n_test']} images, {results['split']} split, classes: {', '.join(results['labels'])}.",
         "",
-        "| Model | Valid macro F1 | Test accuracy | Test macro F1 | Balanced accuracy | Top-3 accuracy |",
-        "|---|---|---|---|---|---|",
+        "| Model | Valid macro F1 | Test accuracy | Test macro F1 | Balanced accuracy | Top-3 accuracy |" + extra_head,
+        "|---|---|---|---|---|---|" + ("---|---|" if has_other else ""),
     ]
+
+    def extra(m: dict) -> str:
+        return f" {m['named_theme_accuracy']:.3f} | {m['other_recall']:.3f} |" if has_other else ""
+
     runs = sorted(results["runs"].items(), key=lambda kv: -kv[1]["valid_macro_f1"])
     for name, m in runs:
         star = " (served)" if name == served else ""
         lines.append(
             f"| {name}{star} | {m['valid_macro_f1']:.3f} | {m['accuracy']:.3f} | {m['macro_f1']:.3f} "
-            f"| {m['balanced_accuracy']:.3f} | {m['top3_accuracy']:.3f} |"
+            f"| {m['balanced_accuracy']:.3f} | {m['top3_accuracy']:.3f} |" + extra(m)
         )
     b = results["baseline"]
     lines.append(
-        f"| baseline: most common theme | | {b['accuracy']:.3f} | {b['macro_f1']:.3f} "
-        f"| {b['balanced_accuracy']:.3f} | {b['top3_accuracy']:.3f} |"
+        f"| baseline: most common class | | {b['accuracy']:.3f} | {b['macro_f1']:.3f} "
+        f"| {b['balanced_accuracy']:.3f} | {b['top3_accuracy']:.3f} |" + extra(b)
     )
+    if results.get("n_unknown"):
+        m = results["runs"][served]
+        lines += [
+            "",
+            f"Held-out themes ({results['n_unknown']} photos, never seen in training): "
+            f"the served model calls {m['unknown_as_other']:.1%} of them Other theme.",
+        ]
     lines += [
         "",
         f"Per theme, served model ({served}):",
@@ -184,44 +219,62 @@ def write_markdown(results: dict, report: pd.DataFrame, served: str) -> None:
 
 def evaluate(runs: list[str] | None = None) -> dict:
     table = pd.read_csv(config.SPLITS_FILE)
-    test = table[table.split == "test"].reset_index(drop=True)
+    labels = class_names(table)
+    other = labels.index("Other theme") if "Other theme" in labels else None
+    parts = {name: table[table.split == name].reset_index(drop=True) for name in ("valid", "test", "unknown")}
+    test = parts["test"]
     y = test["label"].to_numpy()
+
     paths = sorted(config.RUN_DIR.glob("*.pt"))
     if runs:
         paths = [p for p in paths if p.stem in runs]
-    if not paths:
-        raise SystemExit("no trained runs found in artifacts/runs, run python -m minifig.train first")
-
     results = json.loads(config.METRICS_FILE.read_text(encoding="utf-8")) if config.METRICS_FILE.exists() else {}
+    if results.get("labels") != labels:
+        results = {}  # the classes changed, so older scores no longer compare
     results.setdefault("runs", {})
-    probs_by_run = {}
+    config.PREDICTION_DIR.mkdir(parents=True, exist_ok=True)
+
+    probs_by_run, kept = {}, []
     for path in paths:
-        predictor = Predictor.load(path)
         ckpt = torch.load(path, map_location="cpu", weights_only=False)
-        probs = predict_split(predictor, test)
+        if ckpt["labels"] != labels:
+            print(f"{path.stem}: skipped, trained on other classes than the current splits")
+            continue
+        predictor = Predictor.load(path)
+        logits = {name: predict_logits(predictor, part) for name, part in parts.items()}
+        np.savez_compressed(
+            config.PREDICTION_DIR / f"{path.stem}.npz",
+            **{f"logits_{k}": v for k, v in logits.items()},
+            **{f"y_{k}": part["label"].to_numpy() for k, part in parts.items()},
+            group_test=np.asarray(test["group"].astype(str).tolist(), dtype="U"),
+        )
+        probs = softmax(logits["test"])
         probs_by_run[path.stem] = probs
-        results["runs"][path.stem] = score(y, probs) | {
-            "valid_macro_f1": ckpt["valid_f1"],
-            "best_epoch": ckpt["best_epoch"],
-        }
-        m = results["runs"][path.stem]
+        m = score(y, probs, other) | {"valid_macro_f1": ckpt["valid_f1"], "best_epoch": ckpt["best_epoch"]}
+        if other is not None and len(parts["unknown"]):
+            m["unknown_as_other"] = float(np.mean(logits["unknown"].argmax(1) == other))
+        results["runs"][path.stem] = m
+        kept.append(path)
         print(
             f"{path.stem}: test acc {m['accuracy']:.3f} macro F1 {m['macro_f1']:.3f} "
             f"(valid F1 {m['valid_macro_f1']:.3f})"
         )
+    if not kept and not results["runs"]:
+        raise SystemExit("no trained runs for the current splits in artifacts/runs, run python -m minifig.train first")
 
-    labels = predictor.labels
     results["runs"] = {k: v for k, v in results["runs"].items() if (config.RUN_DIR / f"{k}.pt").exists()}
-    results["baseline"] = baseline(table[table.split == "train"], y, len(labels))
+    results["labels"] = labels
+    results["baseline"] = baseline(table[table.split == "train"], y, len(labels), other)
     results["n_test"] = int(len(test))
-    results["split"] = ckpt["split"]
+    results["n_unknown"] = int(len(parts["unknown"]))
+    results["split"] = "group" if (table.groupby("group")["split"].nunique() <= 1).all() else "random"
     served = max(results["runs"], key=lambda k: results["runs"][k]["valid_macro_f1"])
     results["served"] = served
     shutil.copyfile(config.RUN_DIR / f"{served}.pt", config.MODEL_FILE)
 
     probs = probs_by_run.get(served)
     if probs is None:
-        probs = predict_split(Predictor.load(config.MODEL_FILE), test)
+        probs = softmax(predict_logits(Predictor.load(config.MODEL_FILE), test))
     pred = probs.argmax(1)
     report = pd.DataFrame(
         classification_report(
